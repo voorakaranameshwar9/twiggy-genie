@@ -40,7 +40,7 @@ Evaluation token:
 ## MCP
 URL: `/mcp`. Header: `Authorization: Bearer <token>`.
 
-Tools: `search_dishes`, `get_menu`, `view_cart`, `update_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+Tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`, plus `search_dishes` and `update_cart`. All have typed input and output schemas.
 
 ## Project structure
 | File | Purpose |
@@ -58,7 +58,28 @@ Design and trade-offs: [ARCHITECTURE.md](ARCHITECTURE.md)
 ## Feature status
 Done: auth, commerce API, order-status simulator, guardrails, MCP server, web agent.
 
-Not done: OAuth for MCP, eval runner for `data/intents.json`.
+Done: eval script (`npm run eval`).
+
+Not done: OAuth for MCP, preference memory, bonus features.
+
+## Eval results
+<!-- EVAL -->
+Run on 2026-12-26, model gemini-3.5-flash-lite.
+
+| Metric | Result |
+|---|---|
+| Intents attempted | 40 |
+| Not completed (model or network error) | 0 |
+| Task success (of completed) | 40/40 |
+| Intents with a constraint violation | 0 |
+| Average tool calls | 2.40 |
+| Average latency | 2.5 s |
+| Average estimated cost per intent | $0.00487 |
+
+Success is checked by simple rules (for example, a question counts if the reply contains "?").
+
+Failures: none.
+<!-- /EVAL -->
 
 ## AI usage log
 - Claude: MCP server, web agent, web page design, tests for them, README and ARCHITECTURE.md drafts.

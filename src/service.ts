@@ -66,6 +66,24 @@ export function search(u: User, f: { query?: string; cuisine?: string; veg?: boo
       && (f.max_eta == null || eta(u, x) <= f.max_eta))
     .map(x => view(u, x)).sort((a, b) => b.rating - a.rating).slice(0, 20);
 }
+/** Open restaurants in the user's city that have at least one safe dish matching the filters. */
+export function searchRestaurants(u: User, f: { query?: string; cuisine?: string; veg?: boolean; max_price?: number; min_rating?: number; max_eta?: number }) {
+  const found = new Map<string, { restaurant_id: string; name: string; cuisine: string; rating: number; eta_minutes: number; min_price: number; matching_dishes: number }>();
+  for (const x of all(`${SQL} WHERE r.city=? AND r.is_open=1`, u.city)) {
+    const time = eta(u, x);
+    if (!safe(u, x)
+      || (f.query && !`${x.restaurant} ${x.name}`.toLowerCase().includes(f.query.toLowerCase()))
+      || (f.cuisine && x.cuisine.toLowerCase() !== f.cuisine.toLowerCase())
+      || (f.veg && x.veg_type !== "veg")
+      || (f.max_price != null && x.price > f.max_price)
+      || (f.min_rating != null && x.r_rating < f.min_rating)
+      || (f.max_eta != null && time > f.max_eta)) continue;
+    const r = found.get(x.restaurant_id);
+    if (!r) found.set(x.restaurant_id, { restaurant_id: x.restaurant_id, name: x.restaurant, cuisine: x.cuisine, rating: x.r_rating, eta_minutes: time, min_price: x.price, matching_dishes: 1 });
+    else { r.eta_minutes = Math.min(r.eta_minutes, time); r.min_price = Math.min(r.min_price, x.price); r.matching_dishes++; }
+  }
+  return [...found.values()].sort((a, b) => b.rating - a.rating).slice(0, 20);
+}
 export const menu = (u: User, restaurantId: string) =>
   all(`${SQL} WHERE r.id=? AND r.city=?`, restaurantId, u.city).filter(x => safe(u, x)).map(x => view(u, x));
 
@@ -88,6 +106,11 @@ export function setCart(u: User, dishId: string, qty: number) {
   if (lines(u).some(l => l.rid !== x.restaurant_id)) throw new Error("cart has another restaurant; empty it first");
   run("INSERT INTO cart VALUES(?,?,?) ON CONFLICT DO UPDATE SET qty=excluded.qty", u.userId, dishId, qty);
   return viewCart(u);
+}
+/** Adds to the quantity already in the cart. */
+export function addToCart(u: User, dishId: string, qty = 1) {
+  if (!Number.isInteger(qty) || qty < 1) throw new Error("quantity must be at least 1");
+  return setCart(u, dishId, (lines(u).find(l => l.dish.id === dishId)?.qty ?? 0) + qty);
 }
 function openLines(u: User) {
   const l = lines(u);

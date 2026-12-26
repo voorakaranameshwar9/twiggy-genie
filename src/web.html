@@ -65,6 +65,8 @@
     <select id="diet"><option>veg</option><option>jain</option><option>eggetarian</option><option>nonveg</option></select>
     <input id="city" placeholder="City" value="Bengaluru">
     <input id="allergens" placeholder="Allergens, e.g. peanut,dairy">
+    <input id="address" placeholder="Delivery address">
+    <input id="budget" type="number" min="1" placeholder="Usual budget in ₹">
     <button id="signup">Sign up</button>
   </details>
   <div id="authError" role="alert"></div>
@@ -123,7 +125,8 @@ async function enter(path, extra = {}) {
 }
 $("login").onclick = () => enter("/api/login");
 $("signup").onclick = () => enter("/api/signup", { diet: $("diet").value, city: $("city").value,
-  allergens: $("allergens").value.split(",").map(a => a.trim()).filter(Boolean) });
+  allergens: $("allergens").value.split(",").map(a => a.trim()).filter(Boolean),
+  address: $("address").value.trim(), budget: Number($("budget").value) || null });
 
 async function refresh() {
   const c = await api("/api/cart");
@@ -147,7 +150,7 @@ function showConfirm(p) {
     if (p.needsExtra && !secondYes) { secondYes = true; b.textContent = "Above ₹2,000. Confirm again"; return; }
     b.disabled = true;
     try {
-      const o = await api("/api/confirm", { confirmation_id: p.confirmationId, high_value_ok: secondYes });
+      const o = await api("/api/confirm", { confirmation_id: p.confirmationId ?? p.confirmation_id, high_value_ok: secondYes });
       box.textContent = ""; refresh(); follow(o.order_id);
     } catch (e) { box.textContent = e.message; }
   };
@@ -191,7 +194,8 @@ $("say").onsubmit = async ev => {
         if (e.type === "result") {
           add(detail, "div", e.text.slice(0, 1500));
           if (e.ok && e.name === "preview_order") showConfirm(JSON.parse(e.text));
-          if (e.ok && e.name === "update_cart") $("confirm").textContent = "";
+          if (e.ok && (e.name === "update_cart" || e.name === "add_to_cart")) $("confirm").textContent = "";
+          if (e.ok && e.name === "place_order") { $("confirm").textContent = ""; follow(JSON.parse(e.text).order_id); }
           await refresh();
         }
         $("log").scrollTop = $("log").scrollHeight;

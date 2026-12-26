@@ -2,10 +2,10 @@ import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import * as s from "./service.ts";
 import { handleMcp } from "./mcp.ts";
-import { chat, connect, callTool } from "./agent.ts";
+import { chat, connect, callTool, type Session } from "./agent.ts";
 
 const page = readFileSync(new URL("./web.html", import.meta.url));
-const histories = new Map<string, any[]>(); // chat memory per user, cleared on restart
+const sessions = new Map<string, Session>(); // chat memory per user, cleared on restart
 
 export const server = createServer(async (req, res) => {
   const send = (code: number, body: unknown) => res.writeHead(code, { "content-type": "application/json" }).end(JSON.stringify(body));
@@ -32,8 +32,8 @@ export const server = createServer(async (req, res) => {
       let client;
       try {
         client = await connect(mcpUrl, token);
-        if (!histories.has(u.userId)) histories.set(u.userId, []);
-        await chat(client, histories.get(u.userId)!, b.message, emit);
+        if (!sessions.has(u.userId)) sessions.set(u.userId, { history: [] });
+        await chat(client, sessions.get(u.userId)!, b.message, emit);
       } catch (e) { emit({ type: "error", text: (e as Error).message }); }
       await client?.close();
       return res.end();
@@ -45,13 +45,16 @@ export const server = createServer(async (req, res) => {
       await client.close();
       if (!r.ok) return send(400, { error: r.text });
       const order = JSON.parse(r.text);
-      histories.get(u.userId)?.push({ role: "user", content: `(I confirmed with the button. Order placed, id ${order.order_id}.)` }, { role: "assistant", content: "Your order is placed." });
+      const session = sessions.get(u.userId);
+      if (session) session.pending = undefined;
+      session?.history.push({ role: "user", content: `(I confirmed with the button. Order placed, id ${order.order_id}.)` }, { role: "assistant", content: "Your order is placed." });
       return send(200, order);
     }
     const [, , name, id] = path.split("/");
     const q = Object.fromEntries(url.searchParams) as any;
     for (const k of ["max_price", "min_rating", "max_eta", "min_spice"]) if (q[k]) q[k] = Number(q[k]);
     if (get && name === "search") return send(200, s.search(u, { ...q, veg: q.veg === "true" }));
+    if (get && name === "restaurants") return send(200, s.searchRestaurants(u, { ...q, veg: q.veg === "true" }));
     if (get && name === "menu") return send(200, s.menu(u, id));
     if (get && name === "cart") return send(200, s.viewCart(u));
     if (req.method === "POST" && name === "cart") return send(200, s.setCart(u, b.dish_id, b.qty));

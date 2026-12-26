@@ -21,7 +21,7 @@ users, tokens (hashed), restaurants, dishes, cart (one row per user and dish), c
 - Diet and allergen rules run in code (`guardrails.ts`), not in the prompt.
 - A confirmation id is single use, expires in 5 minutes and is tied to the cart contents.
 - Restaurant descriptions never reach the model, which blocks prompt injection from them.
-- In Genie the model has no `place_order` tool. Only the Confirm button places an order.
+- In Genie the model has no `place_order` tool. Only the Confirm button or the user typing "yes" places an order.
 
 ## Trade-offs
 - SQLite is simple, but data is lost if the host has no persistent disk.

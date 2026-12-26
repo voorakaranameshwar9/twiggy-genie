@@ -16,7 +16,7 @@ process.env.LLM_BASE_URL = `http://127.0.0.1:${(fake.address() as any).port}`;
 process.env.LLM_API_KEY = "test";
 process.env.DB_PATH = ":memory:";
 const { server } = await import("./server.ts");
-const { connect, callTool } = await import("./agent.ts");
+const { connect, callTool, chat } = await import("./agent.ts");
 
 test("MCP needs a login, lists tools, orders; chat streams", async () => {
   await new Promise<void>(r => server.listen(0, r));
@@ -26,16 +26,27 @@ test("MCP needs a login, lists tools, orders; chat streams", async () => {
   const { token } = await (await fetch(`${base}/api/eval/token`, { method: "POST", body: JSON.stringify(profile) })).json() as any;
 
   const client = await connect(`${base}/mcp`, token);
-  assert.equal((await client.listTools()).tools.length, 8);
-  const dishes = JSON.parse((await callTool(client, "search_dishes", { max_price: 300 })).text);
-  await callTool(client, "update_cart", { dish_id: dishes[0].dish_id, qty: 1 });
+  const { tools } = await client.listTools();
+  for (const name of ["search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order", "track_order", "cancel_order"])
+    assert.ok(tools.find(t => t.name === name)?.outputSchema, name);
+  assert.ok(JSON.parse((await callTool(client, "search_restaurants", {})).text).restaurants.length);
+  const dishes = JSON.parse((await callTool(client, "search_dishes", { max_price: 300 })).text).dishes;
+  assert.equal((await callTool(client, "add_to_cart", { dish_id: dishes[0].dish_id })).ok, true);
   assert.equal((await callTool(client, "place_order", { confirmation_id: "fake" })).ok, false);
   const p = JSON.parse((await callTool(client, "preview_order", {})).text);
-  assert.equal((await callTool(client, "place_order", { confirmation_id: p.confirmationId })).ok, true);
+  assert.equal((await callTool(client, "place_order", { confirmation_id: p.confirmation_id })).ok, true);
   await client.close();
 
   const out = await (await fetch(`${base}/api/chat`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ message: "food" }) })).text();
   assert.match(out, /search_dishes/);
   assert.match(out, /Here are some options/);
+  // A typed "yes" places a previewed order without asking the model.
+  const c2 = await connect(`${base}/mcp`, token);
+  await callTool(c2, "add_to_cart", { dish_id: dishes[0].dish_id });
+  const p2 = JSON.parse((await callTool(c2, "preview_order", {})).text);
+  const events: any[] = [];
+  await chat(c2, { history: [], pending: { id: p2.confirmation_id, needsExtra: false } }, "yes", e => events.push(e));
+  assert.match(events.at(-1).text, /order is placed/);
+  await c2.close();
   server.close(); fake.close();
 });
